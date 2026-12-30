@@ -1,0 +1,81 @@
+name: Build Cyber Dash APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and Build Tools
+        run: |
+          sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653"
+
+      - name: Build Raylib and Game APK
+        run: |
+          git clone --depth 1 https://github.com
+          export NDK=$ANDROID_HOME/ndk/25.2.9519653
+          export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
+          export TARGET=aarch64-linux-android
+          export API=29
+
+          mkdir -p android_build/jni android_build/lib/arm64-v8a
+          cp main.cpp android_build/jni/
+          cp raylib/src/raylib.h raylib/src/raymath.h raylib/src/rlgl.h android_build/jni/
+
+          cd raylib/src
+          make PLATFORM=PLATFORM_ANDROID ANDROID_NDK=$NDK ANDROID_ARCH=arm64 ANDROID_API_VERSION=29
+          cp libraylib.a ../../android_build/lib/arm64-v8a/
+          cd ../..
+
+          $TOOLCHAIN/bin/${TARGET}${API}-clang++ -shared -fPIC \
+            android_build/jni/main.cpp \
+            $NDK/sources/android/native_app_glue/android_native_app_glue.c \
+            -Iandroid_build/jni -I$NDK/sources/android/native_app_glue \
+            -Landroid_build/lib/arm64-v8a -lraylib \
+            -llog -landroid -lEGL -lGLESv2 -lOpenSLES -latomic -lm -u ANativeActivity_onCreate \
+            -o android_build/lib/arm64-v8a/libmain.so
+
+          cat << 'EOF' > android_build/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com"
+              package="com.cyberdash.game" android:versionCode="1" android:versionName="1.0">
+              <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
+              <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+              <application android:label="Cyber Dash 3D" android:hasCode="false">
+                  <activity android:name="android.app.NativeActivity"
+                      android:screenOrientation="portrait"
+                      android:configChanges="orientation|keyboardHidden|screenSize"
+                      android:exported="true">
+                      <meta-data android:name="android.app.lib_name" android:value="main" />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          BUILD_TOOLS=$ANDROID_HOME/build-tools/33.0.2
+          PLATFORM=$ANDROID_HOME/platforms/android-33/android.jar
+
+          $BUILD_TOOLS/aapt package -f -M android_build/AndroidManifest.xml -I $PLATFORM -F app-unaligned.apk
+          cd android_build && zip -r ../app-unaligned.apk lib/arm64-v8a/libmain.so && cd ..
+          $BUILD_TOOLS/zipalign -f 4 app-unaligned.apk app-aligned.apk
+          keytool -genkeypair -validity 10000 -dname "CN=CyberDash,O=Android,C=US" -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048
+          $BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out CyberDash3D.apk app-aligned.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyberDash3D-APK
+          path: CyberDash3D.apk
