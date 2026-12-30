@@ -21,7 +21,7 @@ jobs:
 
       - name: Build Raylib and Game APK
         run: |
-          git clone --depth 1 https://github.com
+          git clone --depth 1 https://github.com/raysan5/raylib.git
           export NDK=$ANDROID_HOME/ndk/25.2.9519653
           export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
           export TARGET=aarch64-linux-android
@@ -46,7 +46,7 @@ jobs:
 
           cat << 'EOF' > android_build/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com"
+          <manifest xmlns:android="xmlns:android="http://android.com"
               package="com.cyberdash.game" android:versionCode="1" android:versionName="1.0">
               <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
               <uses-feature android:glEsVersion="0x00020000" android:required="true" />
